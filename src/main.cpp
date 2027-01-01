@@ -2,10 +2,11 @@
 #include <Geode/modify/EditorUI.hpp>
 #include <Geode/utils/web.hpp>
 #include <matjson.hpp>
+#include <cstdlib>
+#include <string>
 
 using namespace geode::prelude;
 
-// Swap this route if your Vercel proxy uses a different path (e.g. /api/generate)
 static constexpr const char* AI_PROXY_URL = "https://gemini-key-proxy-eta.vercel.app/api/chat";
 
 static constexpr const char* SYSTEM_PROMPT =
@@ -14,34 +15,62 @@ static constexpr const char* SYSTEM_PROMPT =
     "Common IDs: 1=block, 8=spike, 35=yellow pad, 36=yellow orb, 12=cube portal, 13=ship portal. "
     "Grid units: 1 block = 30 units. Ground is y=15.";
 
-class EditorAIPopup : public geode::Popup<EditorUI*> {
+class EditorAIPanel : public CCLayerColor {
 protected:
     EditorUI* m_editorUI = nullptr;
     TextInput* m_input = nullptr;
     CCLabelBMFont* m_status = nullptr;
     EventListener<web::WebTask> m_listener;
 
-    bool setup(EditorUI* editorUI) override {
+public:
+    static EditorAIPanel* create(EditorUI* editorUI) {
+        auto ret = new EditorAIPanel();
+        if (ret && ret->initWithEditor(editorUI)) {
+            ret->autorelease();
+            return ret;
+        }
+        CC_SAFE_DELETE(ret);
+        return nullptr;
+    }
+
+    bool initWithEditor(EditorUI* editorUI) {
+        auto winSize = CCDirector::sharedDirector()->getWinSize();
+        if (!initWithColor({ 24, 27, 34, 235 }, 320.f, 180.f)) {
+            return false;
+        }
         m_editorUI = editorUI;
-        this->setTitle("EditorAI");
+        setPosition({ (winSize.width - 320.f) * 0.5f, (winSize.height - 180.f) * 0.5f });
 
-        auto winSize = m_mainLayer->getContentSize();
+        auto title = CCLabelBMFont::create("EditorAI", "goldFont.fnt");
+        title->setScale(0.65f);
+        title->setPosition({ 160.f, 156.f });
+        addChild(title);
 
-        m_input = TextInput::create(winSize.width - 40.f, "e.g. build 5 blocks with a spike");
-        m_input->setPosition({ winSize.width / 2.f, winSize.height / 2.f + 15.f });
+        m_input = TextInput::create(280.f, "e.g. build 5 blocks with a spike");
+        m_input->setPosition({ 160.f, 112.f });
         m_input->setCommonFilter(CommonFilter::Any);
-        m_mainLayer->addChild(m_input);
+        addChild(m_input);
 
         m_status = CCLabelBMFont::create("Ready", "bigFont.fnt");
-        m_status->setScale(0.4f);
-        m_status->setPosition({ winSize.width / 2.f, winSize.height / 2.f - 22.f });
-        m_mainLayer->addChild(m_status);
+        m_status->setScale(0.38f);
+        m_status->setPosition({ 160.f, 76.f });
+        addChild(m_status);
 
-        auto runSpr = ButtonSprite::create("Run AI", "goldFont.fnt", "GJ_button_01.png", 0.8f);
-        auto runBtn = CCMenuItemSpriteExtra::create(runSpr, this, menu_selector(EditorAIPopup::onRun));
-        auto menu = CCMenu::createWithItem(runBtn);
-        menu->setPosition({ winSize.width / 2.f, 34.f });
-        m_mainLayer->addChild(menu);
+        auto runSpr = ButtonSprite::create("Run AI", "goldFont.fnt", "GJ_button_01.png", 0.75f);
+        auto runSel = ButtonSprite::create("Run AI", "goldFont.fnt", "GJ_button_01.png", 0.72f);
+        auto runBtn = CCMenuItemSpriteExtra::create(runSpr, runSel, this, menu_selector(EditorAIPanel::onRun));
+
+        auto closeSpr = ButtonSprite::create("X", "bigFont.fnt", "GJ_button_06.png", 0.65f);
+        auto closeSel = ButtonSprite::create("X", "bigFont.fnt", "GJ_button_06.png", 0.6f);
+        auto closeBtn = CCMenuItemSpriteExtra::create(closeSpr, closeSel, this, menu_selector(EditorAIPanel::onClose));
+
+        auto menu = CCMenu::create();
+        menu->setPosition({ 0.f, 0.f });
+        runBtn->setPosition({ 160.f, 36.f });
+        closeBtn->setPosition({ 296.f, 156.f });
+        menu->addChild(runBtn);
+        menu->addChild(closeBtn);
+        addChild(menu);
 
         m_listener.bind([this](web::WebTask::Event* e) {
             if (auto res = e->getValue()) {
@@ -49,7 +78,7 @@ protected:
                     m_status->setString(fmt::format("HTTP {}", res->code()).c_str());
                     return;
                 }
-                this->applyAIResponse(res->string().unwrapOr(""));
+                applyAIResponse(res->string().unwrapOr(""));
             }
         });
 
@@ -70,6 +99,10 @@ protected:
         auto req = web::WebRequest();
         req.bodyJSON(body);
         m_listener.setFilter(req.post(AI_PROXY_URL));
+    }
+
+    void onClose(CCObject*) {
+        removeFromParentAndCleanup(true);
     }
 
     void applyAIResponse(const std::string& raw) {
@@ -105,17 +138,6 @@ protected:
 
         m_status->setString(fmt::format("Placed {} objects!", count).c_str());
     }
-
-public:
-    static EditorAIPopup* create(EditorUI* editorUI) {
-        auto ret = new EditorAIPopup();
-        if (ret->initAnchored(320.f, 180.f, editorUI)) {
-            ret->autorelease();
-            return ret;
-        }
-        delete ret;
-        return nullptr;
-    }
 };
 
 class $modify(MyEditorUI, EditorUI) {
@@ -124,17 +146,22 @@ class $modify(MyEditorUI, EditorUI) {
 
         auto winSize = CCDirector::sharedDirector()->getWinSize();
         auto spr = ButtonSprite::create("AI", "goldFont.fnt", "GJ_button_05.png", 0.65f);
-        auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(MyEditorUI::onOpenEditorAI));
+        auto sel = ButtonSprite::create("AI", "goldFont.fnt", "GJ_button_05.png", 0.6f);
+        auto btn = CCMenuItemSpriteExtra::create(spr, sel, this, menu_selector(MyEditorUI::onOpenEditorAI));
 
         auto menu = CCMenu::createWithItem(btn);
         menu->setID("editor-ai-menu"_spr);
         menu->setPosition({ winSize.width - 42.f, winSize.height - 95.f });
-        this->addChild(menu, 100);
+        addChild(menu, 100);
 
         return true;
     }
 
     void onOpenEditorAI(CCObject*) {
-        EditorAIPopup::create(this)->show();
+        if (getChildByID("editor-ai-panel"_spr)) return;
+        if (auto panel = EditorAIPanel::create(this)) {
+            panel->setID("editor-ai-panel"_spr);
+            addChild(panel, 200);
+        }
     }
 };

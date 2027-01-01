@@ -19,6 +19,7 @@ protected:
     EditorUI* m_editorUI = nullptr;
     TextInput* m_input = nullptr;
     CCLabelBMFont* m_status = nullptr;
+    async::TaskHolder<web::WebResponse> m_listener;
 
 public:
     static EditorAIPanel* create(EditorUI* editorUI) {
@@ -84,22 +85,24 @@ public:
 
         auto req = web::WebRequest();
         req.bodyJSON(body);
-        req.post(AI_PROXY_URL).listen([this](web::WebResponse* res) {
-            if (!res || !res->ok()) {
-                int code = res ? res->code() : 0;
-                Loader::get()->queueInMainThread([this, code]() {
-                    m_status->setString(fmt::format("HTTP {}", code).c_str());
-                });
-                return;
+
+        Ref<EditorAIPanel> self = this;
+        m_listener.spawn(
+            "EditorAI Request",
+            req.post(AI_PROXY_URL),
+            [self](web::WebResponse res) {
+                if (!self || !self->getParent()) return;
+                if (!res.ok()) {
+                    self->m_status->setString(fmt::format("HTTP {}", res.code()).c_str());
+                    return;
+                }
+                self->applyAIResponse(res.string().unwrapOr(""));
             }
-            auto raw = res->string().unwrapOr("");
-            Loader::get()->queueInMainThread([this, raw]() {
-                applyAIResponse(raw);
-            });
-        });
+        );
     }
 
     void onClose(cocos2d::CCObject*) {
+        m_listener.cancel();
         removeFromParentAndCleanup(true);
     }
 

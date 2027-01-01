@@ -1,4 +1,4 @@
-name: Build EditorAI Multi-Platform
+name: Build EditorAI
 
 on:
   push:
@@ -7,49 +7,15 @@ on:
 
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Android64
-            os: ubuntu-latest
-            target: Android64
-          - name: Android32
-            os: ubuntu-latest
-            target: Android32
-          - name: Win64
-            os: windows-latest
-            target: Win64
-          - name: MacOS
-            os: macos-latest
-            target: MacOS
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build target
-        uses: geode-sdk/build-geode-mod@main
-        id: build
-        with:
-          target: ${{ matrix.target }}
-          sdk: given
-          combine: true
-      - uses: actions/upload-artifact@v4
-        with:
-          name: EditorAI-${{ matrix.name }}
-          path: ${{ steps.build.outputs.build-output }}
-
-  combine:
-    needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v4
+      - uses: geode-sdk/build-geode-mod@main
+        id: build
         with:
-          pattern: EditorAI-*
-          merge-multiple: true
-      - name: Combine into universal .geode
-        uses: geode-sdk/build-geode-mod/combine@main
-        id: combined
+          target: Android64
+          sdk: given
       - uses: actions/upload-artifact@v4
         with:
-          name: EditorAI-Universal
-          path: ${{ steps.combined.outputs.build-output }}
+          name: EditorAI-Android64
+          path: ${{ steps.build.outputs.build-output }}

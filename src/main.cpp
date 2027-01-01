@@ -2,7 +2,6 @@
 #include <Geode/modify/EditorUI.hpp>
 #include <Geode/utils/web.hpp>
 #include <matjson.hpp>
-#include <cstdlib>
 #include <string>
 
 using namespace geode::prelude;
@@ -15,12 +14,11 @@ static constexpr const char* SYSTEM_PROMPT =
     "Common IDs: 1=block, 8=spike, 35=yellow pad, 36=yellow orb, 12=cube portal, 13=ship portal. "
     "Grid units: 1 block = 30 units. Ground is y=15.";
 
-class EditorAIPanel : public CCLayerColor {
+class EditorAIPanel : public cocos2d::CCLayerColor {
 protected:
     EditorUI* m_editorUI = nullptr;
     TextInput* m_input = nullptr;
     CCLabelBMFont* m_status = nullptr;
-    EventListener<web::WebTask> m_listener;
 
 public:
     static EditorAIPanel* create(EditorUI* editorUI) {
@@ -34,7 +32,7 @@ public:
     }
 
     bool initWithEditor(EditorUI* editorUI) {
-        auto winSize = CCDirector::sharedDirector()->getWinSize();
+        auto winSize = cocos2d::CCDirector::sharedDirector()->getWinSize();
         if (!initWithColor({ 24, 27, 34, 235 }, 320.f, 180.f)) {
             return false;
         }
@@ -57,14 +55,12 @@ public:
         addChild(m_status);
 
         auto runSpr = ButtonSprite::create("Run AI", "goldFont.fnt", "GJ_button_01.png", 0.75f);
-        auto runSel = ButtonSprite::create("Run AI", "goldFont.fnt", "GJ_button_01.png", 0.72f);
-        auto runBtn = CCMenuItemSpriteExtra::create(runSpr, runSel, this, menu_selector(EditorAIPanel::onRun));
+        auto runBtn = CCMenuItemSpriteExtra::create(runSpr, this, menu_selector(EditorAIPanel::onRun));
 
         auto closeSpr = ButtonSprite::create("X", "bigFont.fnt", "GJ_button_06.png", 0.65f);
-        auto closeSel = ButtonSprite::create("X", "bigFont.fnt", "GJ_button_06.png", 0.6f);
-        auto closeBtn = CCMenuItemSpriteExtra::create(closeSpr, closeSel, this, menu_selector(EditorAIPanel::onClose));
+        auto closeBtn = CCMenuItemSpriteExtra::create(closeSpr, this, menu_selector(EditorAIPanel::onClose));
 
-        auto menu = CCMenu::create();
+        auto menu = cocos2d::CCMenu::create();
         menu->setPosition({ 0.f, 0.f });
         runBtn->setPosition({ 160.f, 36.f });
         closeBtn->setPosition({ 296.f, 156.f });
@@ -72,20 +68,10 @@ public:
         menu->addChild(closeBtn);
         addChild(menu);
 
-        m_listener.bind([this](web::WebTask::Event* e) {
-            if (auto res = e->getValue()) {
-                if (!res->ok()) {
-                    m_status->setString(fmt::format("HTTP {}", res->code()).c_str());
-                    return;
-                }
-                applyAIResponse(res->string().unwrapOr(""));
-            }
-        });
-
         return true;
     }
 
-    void onRun(CCObject*) {
+    void onRun(cocos2d::CCObject*) {
         auto prompt = m_input->getString();
         if (prompt.empty()) {
             m_status->setString("Type a command first");
@@ -98,10 +84,22 @@ public:
 
         auto req = web::WebRequest();
         req.bodyJSON(body);
-        m_listener.setFilter(req.post(AI_PROXY_URL));
+        req.post(AI_PROXY_URL).listen([this](web::WebResponse* res) {
+            if (!res || !res->ok()) {
+                int code = res ? res->code() : 0;
+                Loader::get()->queueInMainThread([this, code]() {
+                    m_status->setString(fmt::format("HTTP {}", code).c_str());
+                });
+                return;
+            }
+            auto raw = res->string().unwrapOr("");
+            Loader::get()->queueInMainThread([this, raw]() {
+                applyAIResponse(raw);
+            });
+        });
     }
 
-    void onClose(CCObject*) {
+    void onClose(cocos2d::CCObject*) {
         removeFromParentAndCleanup(true);
     }
 
@@ -144,12 +142,11 @@ class $modify(MyEditorUI, EditorUI) {
     bool init(LevelEditorLayer* editorLayer) {
         if (!EditorUI::init(editorLayer)) return false;
 
-        auto winSize = CCDirector::sharedDirector()->getWinSize();
+        auto winSize = cocos2d::CCDirector::sharedDirector()->getWinSize();
         auto spr = ButtonSprite::create("AI", "goldFont.fnt", "GJ_button_05.png", 0.65f);
-        auto sel = ButtonSprite::create("AI", "goldFont.fnt", "GJ_button_05.png", 0.6f);
-        auto btn = CCMenuItemSpriteExtra::create(spr, sel, this, menu_selector(MyEditorUI::onOpenEditorAI));
+        auto btn = CCMenuItemSpriteExtra::create(spr, this, menu_selector(MyEditorUI::onOpenEditorAI));
 
-        auto menu = CCMenu::createWithItem(btn);
+        auto menu = cocos2d::CCMenu::createWithItem(btn);
         menu->setID("editor-ai-menu"_spr);
         menu->setPosition({ winSize.width - 42.f, winSize.height - 95.f });
         addChild(menu, 100);
@@ -157,7 +154,7 @@ class $modify(MyEditorUI, EditorUI) {
         return true;
     }
 
-    void onOpenEditorAI(CCObject*) {
+    void onOpenEditorAI(cocos2d::CCObject*) {
         if (getChildByID("editor-ai-panel"_spr)) return;
         if (auto panel = EditorAIPanel::create(this)) {
             panel->setID("editor-ai-panel"_spr);

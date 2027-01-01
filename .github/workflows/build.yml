@@ -31,7 +31,7 @@ jobs:
         id: build
         with:
           target: ${{ matrix.target }}
-          sdk: given
+          sdk: latest
           combine: true
       - uses: actions/upload-artifact@v7
         with:

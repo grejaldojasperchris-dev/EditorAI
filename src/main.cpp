@@ -73,7 +73,7 @@ public:
     }
 
     void onRun(cocos2d::CCObject*) {
-        auto prompt = m_input->getString();
+        std::string prompt = m_input->getString();
         if (prompt.empty()) {
             m_status->setString("Type a command first");
             return;

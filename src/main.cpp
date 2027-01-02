@@ -7,6 +7,7 @@
 using namespace geode::prelude;
 
 static constexpr const char* AI_PROXY_URL = "https://gemini-key-proxy-eta.vercel.app/api/chat";
+static constexpr const char* AI_MODEL = "gemini-3.5-flash-lite";
 
 static constexpr const char* SYSTEM_PROMPT =
     "You are EditorAI for Geometry Dash. Convert the user's request into a JSON array of objects ONLY. "
@@ -81,6 +82,7 @@ public:
         m_status->setString("Thinking...");
 
         matjson::Value body;
+        body["model"] = AI_MODEL;
         body["prompt"] = std::string(SYSTEM_PROMPT) + "\nUser: " + prompt;
 
         auto req = web::WebRequest();

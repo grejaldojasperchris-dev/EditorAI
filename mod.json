@@ -1,12 +1,11 @@
 {
   "geode": "5.11.2",
   "gd": {
-    "android": "2.2081",
-    "win": "2.2081"
+    "android": "2.2081"
   },
+  "version": "v1.0.0",
   "id": "jasper.editorai",
   "name": "EditorAI",
-  "version": "1.0.0",
   "developer": "grejaldojasperchris-dev",
   "description": "Editor-only AI assistant that builds Geometry Dash objects from text prompts."
 }
